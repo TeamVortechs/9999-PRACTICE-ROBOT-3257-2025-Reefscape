@@ -16,46 +16,50 @@ package frc.robot;
 import com.pathplanner.lib.auto.AutoBuilder;
 import com.pathplanner.lib.auto.NamedCommands;
 import com.pathplanner.lib.path.PathConstraints;
+import com.pathplanner.lib.path.PathPlannerPath;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.util.Units;
 import edu.wpi.first.wpilibj.GenericHID;
 import edu.wpi.first.wpilibj.XboxController;
+import edu.wpi.first.wpilibj.smartdashboard.SendableChooser;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.ConditionalCommand;
 import edu.wpi.first.wpilibj2.command.InstantCommand;
+import edu.wpi.first.wpilibj2.command.RunCommand;
 import edu.wpi.first.wpilibj2.command.WaitCommand;
 import edu.wpi.first.wpilibj2.command.button.CommandXboxController;
+import frc.robot.commandautos.midStartOneAlgae;
 import frc.robot.commands.autoCommands.DriveCommands;
 import frc.robot.commands.autoCommands.ScoringCommands;
 import frc.robot.commands.communication.ControllerVibrateCommand;
 import frc.robot.commands.communication.TellCommand;
+import frc.robot.commands.driveCommands.PathfindToObjectCommand;
 import frc.robot.commands.elevator.SetElevatorPresetCommand;
-import frc.robot.commands.wrist.ManualSetWristSpeedCommand;
 import frc.robot.commands.wrist.SetWristRollerSpeedCommand;
 import frc.robot.commands.wrist.SetWristTargetAngleCommand;
 // import frc.robot.commands.SetWristRollerSpeed;
 import frc.robot.generated.TunerConstants;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.GyroIO;
-import frc.robot.subsystems.drive.GyroIOPigeon2;
 import frc.robot.subsystems.drive.ModuleIO;
 import frc.robot.subsystems.drive.ModuleIOSim;
-import frc.robot.subsystems.drive.ModuleIOTalonFX;
 import frc.robot.subsystems.elevator.Elevator;
 import frc.robot.subsystems.elevator.ElevatorModuleIO;
 import frc.robot.subsystems.elevator.ElevatorModuleIOSimulation;
-import frc.robot.subsystems.elevator.ElevatorModuleTalonFXIO;
-// import frc.robot.subsystems.elevator.Elevator2;
+import frc.robot.subsystems.vision.Detection.Decector;
+import frc.robot.subsystems.vision.Detection.DetectionIO;
+import frc.robot.subsystems.vision.Detection.DetectionIOLimelight;
+import frc.robot.subsystems.vision.Detection.DetectionIOSimulation;
 import frc.robot.subsystems.vision.Vision;
 import frc.robot.subsystems.vision.VisionIO;
+import frc.robot.subsystems.vision.VisionIOLimelight;
+// import frc.robot.subsystems.elevator.Elevator2;
 import frc.robot.subsystems.wrist.Wrist;
-import frc.robot.subsystems.wrist.Wrist.WristAngle;
 import frc.robot.subsystems.wrist.WristIO;
 import frc.robot.subsystems.wrist.WristIOSimulation;
-import frc.robot.subsystems.wrist.WristIOTalonFX;
 // import frc.robot.subsystems.wrist.WristIOTalonFX;
 import frc.robot.util.simulation.MechanismSimulator;
 import org.littletonrobotics.junction.networktables.LoggedDashboardChooser;
@@ -82,6 +86,8 @@ public class RobotContainer {
 
   private final MechanismSimulator sim;
 
+  private final Decector detector;
+
   //   private final Elevator2 elevator2 =
   //       new Elevator2(
   //           new ElevatorModuleTalonFXIO(
@@ -94,7 +100,8 @@ public class RobotContainer {
   private final CommandXboxController operatorController = new CommandXboxController(1);
 
   // Dashboard inputs
-  private final LoggedDashboardChooser<Command> autoChooser;
+  private final SendableChooser<Command> autoChooser;
+  private final LoggedDashboardChooser<Command> loggedAutoChooser;
 
   // pathconstraints for pathplanner paths
   private final PathConstraints pathConstraints =
@@ -107,35 +114,47 @@ public class RobotContainer {
         // Real robot, instantiate hardware IO implementations
         drive =
             new Drive(
-                new GyroIOPigeon2(),
-                new ModuleIOTalonFX(TunerConstants.FrontLeft),
-                new ModuleIOTalonFX(TunerConstants.FrontRight),
-                new ModuleIOTalonFX(TunerConstants.BackLeft),
-                new ModuleIOTalonFX(TunerConstants.BackRight));
+                new GyroIO() {},
+                new ModuleIOSim(TunerConstants.FrontLeft),
+                new ModuleIOSim(TunerConstants.FrontRight),
+                new ModuleIOSim(TunerConstants.BackLeft),
+                new ModuleIOSim(TunerConstants.BackRight));
+
+        // new Drive(
+
+        //     new GyroIOPigeon2(),
+        //     new ModuleIOTalonFX(TunerConstants.FrontLeft),
+        //     new ModuleIOTalonFX(TunerConstants.FrontRight),
+        //     new ModuleIOTalonFX(TunerConstants.BackLeft),
+        //     new ModuleIOTalonFX(TunerConstants.BackRight));
         vision =
             new Vision(
                 drive::addVisionMeasurement,
-                new VisionIO() {},
-                new VisionIO() {}); // disable vision in match
-        // new Vision(
+                new VisionIOLimelight(
+                    "detection", () -> drive.getRotation()) {}); // disable vision in match
+
+        detector = new Decector(new DetectionIOLimelight("limelight", drive, 0));
+
+        // ne w Vision(
         //     drive::addVisionMeasurement,
         //     // new VisionIOPhotonVision(
         //     //     VisionConstants.ARDUCAM_LEFT_NAME, VisionConstants.ROBOT_TO_ARDUCAM_LEFT),
         //     new VisionIOPhotonVision(
         //         VisionConstants.ARDUCAM_RIGHT_NAME, VisionConstants.ROBOT_TO_ARDUCAM_RIGHT));
-        wrist =
-            new Wrist(
-                new WristIOTalonFX(
-                    Constants.Arm.ARM_MOTOR_ID, Constants.Arm.ROLLER_MOTOR_ID, Constants.Arm.CANBUS
-                    //   Constants.Arm.CANRANGE_ID
-                    ));
+        wrist = new Wrist(new WristIOSimulation()); // no wrist in real on 9999
+        // new WristIOTalonFX(
+        //     Constants.KArm.ARM_MOTOR_ID,
+        //     Constants.KArm.ROLLER_MOTOR_ID,
+        //     Constants.KArm.CANBUS,
+        //     Constants.KArm.CANRANGE_ID));
         elevator =
-            new Elevator(
-                new ElevatorModuleTalonFXIO(
-                    Constants.Elevator.MOTOR_LEFT_ID,
-                    Constants.Elevator.MOTOR_RIGHT_ID,
-                    Constants.Elevator.CANBUS),
-                wrist);
+            new Elevator(new ElevatorModuleIOSimulation(), wrist); // no elevator in real on 9999
+        // new Elevator(
+        //     new ElevatorModuleTalonFXIO(
+        //         Constants.KElevator.MOTOR_LEFT_ID,
+        //         Constants.KElevator.MOTOR_RIGHT_ID,
+        //         Constants.KElevator.CANBUS),
+        //     wrist);
         break;
 
       case SIM:
@@ -161,6 +180,8 @@ public class RobotContainer {
         vision = new Vision(drive::addVisionMeasurement, new VisionIO() {}, new VisionIO() {});
         wrist = new Wrist(new WristIOSimulation());
         elevator = new Elevator(new ElevatorModuleIOSimulation(), wrist);
+
+        detector = new Decector(new DetectionIOSimulation(drive));
         break;
 
       default:
@@ -175,18 +196,30 @@ public class RobotContainer {
         vision = new Vision(drive::addVisionMeasurement, new VisionIO() {}, new VisionIO() {});
         wrist = new Wrist(new WristIO() {});
         elevator = new Elevator(new ElevatorModuleIO() {}, wrist);
+
+        detector = new Decector(new DetectionIO() {});
         break;
     }
 
     sim = new MechanismSimulator(wrist, elevator);
-
     registerNamedCommandsAuto();
 
-    autoChooser = new LoggedDashboardChooser<>("Auto Choices", AutoBuilder.buildAutoChooser());
-    autoChooser.addDefaultOption("Clear Command Based", getAutonomousCommand());
+    // registerNamedCommandsAuto();
+
+    autoChooser = AutoBuilder.buildAutoChooser();
+    // autoChooser.addDefaultOption("Clear", getAutonomousCommand());
+    autoChooser.setDefaultOption(
+        "Blue Clear",
+        DriveCommands.joystickDrive(drive, () -> 0.6, () -> 0, () -> 0).withTimeout(2));
+    autoChooser.addOption(
+        "Red Clear",
+        DriveCommands.joystickDrive(drive, () -> -0.6, () -> 0, () -> 0).withTimeout(2));
+    autoChooser.addOption("Mid Start, One Algae", new midStartOneAlgae(wrist, elevator, drive));
 
     // registerAutoChooser();
-    // configure the autonomous named commands
+
+    // set up the logged version of the auto chooser
+    loggedAutoChooser = new LoggedDashboardChooser<>("Auto Choices", autoChooser);
 
     // Configure the button bindings
     configureButtonBindings();
@@ -200,40 +233,81 @@ public class RobotContainer {
    */
   private void configureButtonBindings() {
 
-    // controller.leftTrigger().whileTrue(new PathfindToClosestDepotCommand(drive));
-    // Default command, normal field-relative drive
+    /*
+     * default commands (run when nothing else is running)
+     */
+    // driver controller's left stick controls lateral movement
+    // right stick controls rotation
+    drive.setDefaultCommand(
+        DriveCommands.joystickDrive(
+            drive,
+            () -> -controller.getLeftY(),
+            () -> -controller.getLeftX(),
+            () -> -controller.getRightX()));
+    // constantly slowly intake to keep algae from falling out uness the wrist has a coral in it as
+    // part of startup
+    wrist.setDefaultCommand(
+        new ConditionalCommand(
+            new SetWristRollerSpeedCommand(wrist, Constants.KArm.ROLLER_HOLDING_POWER),
+            new SetWristRollerSpeedCommand(wrist, 0),
+            () -> !wrist.hasCoral()));
 
-    // controller.start().whileTrue(new WristSetPosCommand(wrist, 0.25));
-    //  controller.back().whileTrue(new WristSetPosCommand(wrist, -0.25));
-    // controller2.leftBumper().whileTrue(new IntakeSpeedCommand(intake, 0.75, limitSwitch));
-    // controller.b().whileTrue(elevator2.runCurrentZeroing());
-    // controller.rightBumper().whileTrue(new SetElevatorPower(elevator2, 0.1));
-    // controller.leftBumper().whileTrue(new SetElevatorPower(elevator2, -0.1));
+    /*
+     * driver control binds
+     */
+    // L3 sets to upper-algae position
+    controller.leftStick().onTrue(ScoringCommands.prepForScoring(2, wrist, elevator));
+    // R3 sets to lower-algae position
+    controller.rightStick().onTrue(ScoringCommands.prepForScoring(1, wrist, elevator));
+    // L1/LB sets to ground-intake position while held if low enough; on release, sets arm back to
+    // elevator-ready
+    // position
     // controller
-    //     .rightBumper()
-    //     .whileTrue(new SetElevatorCommand(ElevatorLevel.FIRST_LEVEL, elevator2));
-    // controller
-    //     .rightTrigger()
-    //     .whileTrue(new SetElevatorCommand(ElevatorLevel.SECOND_LEVEL, elevator2));
-    // controller
-    //     .leftTrigger()
-    //     .whileTrue(new SetElevatorCommand(ElevatorLevel.THIRD_LEVEL, elevator2));
-
-    // controller
-    //     .a()
-    //     .whileTrue(
-    //         new TellCommand()
+    //     .leftBumper()
+    //     .onTrue(ScoringCommands.prepForScoring(6, wrist, elevator))
+    //     .onFalse(
+    //         new InstantCommand(
+    //                 () -> wrist.setRollerSpeed(Constants.KArm.ROLLER_HOLDING_POWER), wrist)
     //             .andThen(
-    //                 new SetWristRollerSpeed(wrist, -0.01)
-    //                     .unless(() -> wrist.isCanCloserThan(0.1))));
+    //                 new SetWristTargetAngleCommand(wrist, () -> Constants.KArm.SCORING_ANGLE)
+    //                     .onlyIf(
+    //                         () ->
+    //                             elevator.getCurrentHeight()
+    //                                 <= Constants.KElevator.INTAKE_LEVEL_2)));
+    // L2/LT intakes algae while held
+    controller
+        .leftTrigger()
+        .whileTrue(
+            new RunCommand(() -> wrist.setRollerSpeed(Constants.KArm.ROLLER_INTAKE_POWER), wrist));
+    // R1/RB sets to barge-scoring position
+    controller.rightBumper().onTrue(ScoringCommands.prepForScoring(3, wrist, elevator));
+    // R2/RT ejects algae while held, then sets to floor on release
+    controller
+        .rightTrigger()
+        .whileTrue(new SetWristRollerSpeedCommand(wrist, -1))
+        .onFalse(ScoringCommands.prepForScoring(4, wrist, elevator));
+    // B sets elevator to minimum height
+    controller.b().onTrue(ScoringCommands.prepForScoring(4, wrist, elevator));
+    // X sets the arm to processor-scoring position
+    controller.x().onTrue(ScoringCommands.prepForScoring(5, wrist, elevator));
 
-    // wrist.setDefaultCommand(
-    //     new ConditionalCommand(
-    //         new SetWristTargetAngleCommand(wrist, WristAngle.STAGE1_ANGLE.getAngle()),
-    //         new SetWristTargetAngleCommand(wrist, 0),
-    //         () - !wrist.isCanCloserThan(0.1)));
-    /* */
-    // resets encoders. THIS WILL BREAK THE ROBOT
+    PathPlannerPath path = null;
+
+    try {
+      path = PathPlannerPath.fromPathFile("ID 7 algae intake");
+    } catch (Exception e) {
+      e.printStackTrace();
+    }
+
+    controller.a().whileTrue(AutoBuilder.pathfindThenFollowPath(path, pathConstraints));
+    // Y fully retracts the arm (sets the arm's angle to 0)
+    controller
+        .y()
+        .onTrue(
+            new InstantCommand(
+                    () -> wrist.setRollerSpeed(Constants.KArm.ROLLER_HOLDING_POWER), wrist)
+                .andThen(new SetWristTargetAngleCommand(wrist, () -> 0)));
+    // start resets arm and elevator encoders
     controller
         .start()
         .onTrue(
@@ -241,188 +315,19 @@ public class RobotContainer {
                 .ignoringDisable(true)
                 .alongWith(new InstantCommand(() -> wrist.resetWristEncoder()))
                 .ignoringDisable(true));
-
-    // eject note as long as button as help
-    // controller.rightBumper().whileTrue(new SetWristRollerSpeedCommand(wrist, -0.3));
-
+    // dpad up inverts the gyro
     controller
-        .y()
-        .whileTrue(
-            AutoBuilder.pathfindToPose(
-                new Pose2d(7.230, 4.000, Rotation2d.fromDegrees((180))), pathConstraints));
-
-    // moves elevator and wrist to the scoring positions level 2 after the right button is tapped
-    controller.leftTrigger().whileTrue(ScoringCommands.prepForScoring(1, wrist, elevator));
-
-    // moves elevator and wrist to the scoring positions level 2 after the right button is tapped
-    controller.leftBumper().whileTrue(ScoringCommands.prepForScoring(2, wrist, elevator));
-
-    // moves elevator and wrist to scoring position for level 3
-    controller.rightBumper().whileTrue(ScoringCommands.prepForScoring(3, wrist, elevator));
-
-    // operatorController.leftTrigger().whileTrue(ScoringCommands.prepForScoring(1, wrist,
-    // elevator));
-    // op left trigger brings elevator down AT WHATEVER ANGLE THE ARM IS AT
-    operatorController.leftTrigger().whileTrue(ScoringCommands.prepForScoring(4, wrist, elevator));
-
-    // moves elevator and wrist to the scoring positions level 2 after the right button is tapped
-    operatorController.leftBumper().whileTrue(ScoringCommands.prepForScoring(2, wrist, elevator));
-
-    // moves elevator and wrist to scoring position for level 3
-    operatorController.rightBumper().whileTrue(ScoringCommands.prepForScoring(3, wrist, elevator));
-
-    operatorController.rightTrigger().whileTrue(new SetWristRollerSpeedCommand(wrist, 0.6));
-    // new InstantCommand(() ->
-    // elevator.setTargetHeight(Constants.Elevator.INTAKE_HEIGHT)));
-    // IntakingCommands.intakeCommand(wrist, elevator)
-    // // vibrates the controller for half a second after intake
-    // .andThen(
-    //     Commands.deadline(
-    //         new WaitCommand(0.5), new ControllerVibrateCommand(0.7, controller)))
-    // );
-
-    // intakes then vibrates controlller when in position and has coral
-    // driver A shoots algae
-    controller.a().whileTrue(new SetWristRollerSpeedCommand(wrist, -1));
-
-    // left bumper sets the wrist outwards manually
-    operatorController
-        .b()
-        .whileTrue(new SetWristTargetAngleCommand(wrist, () -> WristAngle.STAGE2_ANGLE.getAngle()));
-
-    // x sets to inwards angle manually
-    operatorController
-        .x()
-        .whileTrue(new SetWristTargetAngleCommand(wrist, () -> WristAngle.INTAKE_ANGLE.getAngle()));
-
-    // y sets to ground intake manually
-    operatorController
-        .y()
-        .whileTrue(
-            new InstantCommand(() -> wrist.setRollerSpeed(0.2), wrist)
-                .andThen(
-                    new SetWristTargetAngleCommand(
-                        wrist, () -> Constants.Arm.GROUND_INTAKE_ANGLE)));
-
-    // controller.leftTrigger().whileTrue(new ManualElevatorCommand(elevator, () -> -0.2));
-    // controller.rightTrigger().whileTrue(new ManualElevatorCommand(elevator, () -> 0.2));
-
-    // left trigger sets height to Stage 2
-    /*controller
-        .leftTrigger()
-        .whileTrue(
-            new InstantCommand(() -> elevator.setTargetHeight(Constants.Elevator.STAGE_2_LEVEL)));
-    // right trigger sets height to Stage 3
-    controller
-        .rightTrigger()
-        .whileTrue(
-            new InstantCommand(() -> elevator.setTargetHeight(Constants.Elevator.STAGE_3_LEVEL)));
-            /* */
-    // driver right trigger intakes algae
-    controller.rightTrigger().whileTrue(new SetWristRollerSpeedCommand(wrist, 0.6));
-
-    /*controller
-            .rightTrigger()
-            .whileTrue(
-                // new InstantCommand(() ->
-                // elevator.setTargetHeight(Constants.Elevator.INTAKE_HEIGHT)));
-                IntakingCommands.intakeCommand(wrist, elevator)
-                    // vibrates the controller for half a second after intake
-                    .andThen(
-                        Commands.deadline(
-                            new WaitCommand(0.5), new ControllerVibrateCommand(0.7, controller))));
-    /* */
-    // old elevator default command
-    // elevator.setDefaultCommand(
-    //     new WaitCommand(2) // wait two seconds, then
-    //         .andThen(
-    //             new SetElevatorPresetCommand(elevator, wrist, 0) // set elevator to minimum
-    // height
-    //                 .unless(() -> wrist.isCanCloserThan(0.1)))); // unless there is a coral
-
-    // if there is no note move the elevator down to zero. If there is a note move elevator to first
-    // level if it is currently below first level
-    // elevator.setDefaultCommand(
-    //     new ConditionalCommand(
-    //         // set the elevator to move up to stage 1 if it's below and has the coral(that way
-    // cycle
-    //         // time is increased if they forgot to do it)
-    //         new SetElevatorPresetCommand(elevator, wrist, Constants.Elevator.STAGE_2_LEVEL)
-    //             .unless(() -> elevator.getTargetHeight() > Constants.Elevator.STAGE_2_LEVEL),
-    //         // sets the the elevator to go zero if it doesn't have a coral
-    //         new SetElevatorPresetCommand(elevator, wrist, 0),
-    //         // conditional that controls the elevator
-    //         () -> wrist.isCanCloserThan(0.1)));
-
-    // if there is a note move the wrist to scoring position. If there is not a note move the wrist
-    // back to intake position when the elevator is on the floor
-    // wrist.setDefaultCommand(
-    //     new ConditionalCommand(
-    //         // if there is a note move the wrist angle to the shooting angle
-    //         (new SetWristTargetAngleCommand(wrist, () -> Constants.Arm.WRIST_STAGE_2_ANGLE)),
-    //         // if there is not a note move the wrist to the target angle 0
-    //         new SetWristTargetAngleCommand(wrist, () -> 0)
-    //             // unless the elevator is not on the floor
-    //             .unless(() -> !elevator.isOnFloor()),
-    //         // controller of the conditional
-    //         () -> wrist.isCanCloserThan(0.1)));
-    wrist.setDefaultCommand(
-        new ConditionalCommand(
-            new SetWristRollerSpeedCommand(wrist, 0.2),
-            new SetWristRollerSpeedCommand(wrist, 0),
-            () -> !wrist.hasCoral()));
-
-    drive.setDefaultCommand(
-        DriveCommands.joystickDrive(
-            drive,
-            () -> -controller.getLeftY(),
-            () -> -controller.getLeftX(),
-            () -> -controller.getRightX()));
-
-    controller.povLeft().whileTrue(new SetWristRollerSpeedCommand(wrist, 0.05));
-
-    // Lock to 0° when A button is held
-    // controller
-    //     .a()
-    //     .whileTrue(
-    //         DriveCommands.joystickDriveAtAngle(
-    //             drive,
-    //             () -> -controller.getLeftY(),
-    //             () -> -controller.getLeftX(),
-    //             () -> new Rotation2d( )));
-
-    // Switch to X pattern when X button is pressed
-    // controller.x().onTrue(Commands.runOnce(drive::stopWithX, drive));
-
-    // controller.x().whileTrue(new PathfindToClosestDepotCommand(drive, false));
-    // controller.x().onFalse(new PathfindingCommandCancel(drive));
-
-    // controller.y().whileTrue(new PathfindToClosestDepotCommand(drive, true));
-    // controller.y().onFalse(new PathfindingCommandCancel(drive));
-
-    operatorController.povDown().whileTrue(new ManualSetWristSpeedCommand(wrist, () -> -0.1));
-    operatorController.povUp().whileTrue(new ManualSetWristSpeedCommand(wrist, () -> 0.15));
-    operatorController
-        .a()
-        .onTrue(new SetWristTargetAngleCommand(wrist, () -> wrist.getTargetAngle()));
-
-    // controller.x().whileTrue(new PathfindToClosestDepotCommand(drive, false));
-    // controller.x().onFalse(new PathfindingCommandCancel(drive));
-
-    controller
-        .x()
-        .onTrue(new SetWristTargetAngleCommand(wrist, () -> Constants.Arm.GROUND_INTAKE_ANGLE));
-
-    // controller.y().whileTrue(new PathfindToClosestDepotCommand(drive, true));
-    // controller.y().onFalse(new PathfindingCommandCancel(drive));
-
-    // controller
-    //     .leftTrigger()
-    //     .whileTrue(
-    //         PathfindingCommands.pathfindToDepotCommand(
-    //             PathfindingCommands.getClosestDepotPath(drive.getPose())));
-
-    // // Reset gyro to 0° when B button is pressed
+        .povUp()
+        .onTrue(
+            Commands.runOnce(
+                    () ->
+                        drive.setPose(
+                            new Pose2d(
+                                drive.getPose().getTranslation(),
+                                drive.getRotation().plus(Rotation2d.fromDegrees(180)))),
+                    drive)
+                .ignoringDisable(true));
+    // dpad down resets the gyro
     controller
         .povDown()
         .onTrue(
@@ -433,26 +338,129 @@ public class RobotContainer {
                     drive)
                 .ignoringDisable(true));
 
+    Command pathfindToObjectCommand =
+        new PathfindToObjectCommand(
+            drive, () -> detector.getObjectPose(), false, () -> !detector.isDetected(), controller);
+
+    // pathfindToObjectCommand =
+    //     new PathfindToObjectCommand(
+    //         drive,
+    //         () -> new Pose2d(6, 4, Rotation2d.fromDegrees(180)),
+    //         false,
+    //         () -> false,
+    //         controller);
+
     controller
-        .povUp()
+        .leftBumper()
+        // moves the robot to the detected object. SHould handle "is detected" issues
+        .whileTrue(pathfindToObjectCommand)
+        .onTrue(ScoringCommands.prepForScoring(6, wrist, elevator))
+        .onFalse(
+            new InstantCommand(
+                    () -> wrist.setRollerSpeed(Constants.KArm.ROLLER_HOLDING_POWER), wrist)
+                .andThen(
+                    new SetWristTargetAngleCommand(wrist, () -> Constants.KArm.SCORING_ANGLE)
+                        .onlyIf(
+                            () ->
+                                elevator.getCurrentHeight()
+                                    <= Constants.KElevator.INTAKE_LEVEL_2)));
+
+    controller
+        .povLeft()
         .onTrue(
             Commands.runOnce(
-                    () ->
-                        drive.setPose(
-                            new Pose2d(
-                                drive.getPose().getTranslation(), Rotation2d.fromDegrees(180))),
-                    drive)
+                    () -> drive.setPose(new Pose2d(0, 0, Rotation2d.fromDegrees(180))), drive)
                 .ignoringDisable(true));
 
-    // add a free disturbance when pressing the y button to test vision
-    // var disturbance =
-    //     new Transform2d(new Translation2d(1.0, 1.0), new Rotation2d(0.17 * 2 * Math.PI));
+    // A while held does semi-automatic limelight tracking
+    // on release sets arm back to upright position
     // controller
-    //     .y()
-    //     .onTrue(
-    //         Commands.runOnce(() -> drive.setPose(drive.getPose().plus(disturbance)))
-    //             .ignoringDisable(true));
+    //     .a()
+    //     .whileTrue(
+    //         DriveCommands.ChooseIfLimelightDrive(
+    //                 drive,
+    //                 () -> -controller.getLeftY(),
+    //                 () -> -controller.getLeftX(),
+    //                 () -> -controller.getRightX(), // end regular drive input
+    //                 () -> getLLDTranslationX(),
+    //                 () -> getLLDTranslationY(),
+    //                 () -> getLLDOmega()) // end limelight inputs
+    //             // while this runs, start intaking if target spotted
+    //             .alongWith(
+    //                 // if valid target, not holding algae and not holding coral, intake
+    //                 // else, keep rollers at regular intake power
+    //                 Commands.either(
+    //                         Commands.run(
+    //                             () -> wrist.setRollerSpeed(Constants.Arm.ROLLER_INTAKE_POWER),
+    //                             wrist),
+    //                         Commands.run(
+    //                             () -> wrist.setRollerSpeed(Constants.Arm.ROLLER_HOLDING_POWER),
+    //                             wrist),
+    //                         () ->
+    //                             LimelightHelpers.getTA("") != 0
+    //                                 && !wrist.getIsDetected()
+    //                                 && !wrist.hasCoral()
+    //                         // true
+    //                         )
+    //                     .repeatedly()) // before running, set pipeline index to 1 for algae
+    // tracking
+    //             .beforeStarting(
+    //                 Commands.runOnce(
+    //                         () -> LimelightHelpers.setPipelineIndex("", 1),
+    //                         vision // technically doesn't need this since it's limelight
+    //                         // and then set the arm to ground intake position
+    //                         )
+    //                     .andThen(ScoringCommands.prepForScoring(6, wrist, elevator))))
+    //     .onFalse( // on release set roller speed back to holding and set arm back to ready
+    // position
+    //         new InstantCommand(
+    //                 () -> wrist.setRollerSpeed(Constants.Arm.ROLLER_HOLDING_POWER), wrist)
+    //             .andThen(
+    //                 new SetWristTargetAngleCommand(wrist, () -> Constants.Arm.SCORING_ANGLE)
+    //                     .onlyIf(
+    //                         () ->
+    //                             elevator.getCurrentHeight() <=
+    // Constants.Elevator.INTAKE_LEVEL_2)));
+
   } // end configure bindings
+
+  /**
+   * helper function for limelight drive change scaleFactor from 0-1 to change strength of tracking
+   *
+   * @return double, 0-1 scaled like a joystick to feed into limelight drive for forwards movement
+   */
+  private double getLLDTranslationX() {
+    // NEVER MAKE THIS ABOVE 1!!!!
+    double scaleFactor = 0.8;
+    double orderedTranslation = scaleFactor <= 1 ? scaleFactor : 1;
+    return orderedTranslation;
+  }
+  /**
+   * helper function for limelight drive change scaleFactor above 0 to change strength of tracking
+   * will return 1 if attempted translation would be greater than 1
+   *
+   * @return double, 0-1 scaled like a joystick to feed into limelight drive for forwards movement
+   */
+  private double getLLDTranslationY() {
+    double scaleFactor = 1.4; // arbitrary constant to make movement stronger
+    // for safety, return 1 at most if ordered translation is above 1
+    double orderedTranslation =
+        Units.degreesToRadians(LimelightHelpers.getTX("") * -1) * scaleFactor <= 1
+            ? Units.degreesToRadians(LimelightHelpers.getTX("") * -1) * scaleFactor
+            : 1;
+    return orderedTranslation;
+  }
+  /**
+   * helper function for limelight drive change scaleFactor above 0 to change strength of tracking
+   *
+   * @return double, 0-1 scaled like a joystick to feed into limelight drive for forwards movement
+   */
+  private Rotation2d getLLDOmega() {
+    double scaleFactor = 2; // arbitrary constant to make turning stronger
+    return new Rotation2d(
+        Units.degreesToRadians( // *-1 because robot is CCW+ while limelight is CW+
+            LimelightHelpers.getTX("") * -1 * scaleFactor));
+  }
 
   /**
    * Use this to pass the autonomous command to the main {@link Robot} class.
@@ -460,7 +468,27 @@ public class RobotContainer {
    * @return the command to run in autonomous
    */
   public Command getAutonomousCommand() {
-    return autoChooser.get();
+    return loggedAutoChooser.get();
+    // try {
+    //   final var path = PathPlannerPath.fromPathFile("Clear");
+    //   return AutoBuilder.followPath(path);
+    // } catch (Exception ignored) {
+
+    // }
+    // return null;
+    // if (DriverStation.getAlliance().get()
+    //     == DriverStation.Alliance.Red) { // If red, go in reverse (forwards on red side)
+    //   return DriveCommands.joystickDrive(drive, () -> -0.6, () -> 0, () -> 0)
+    //       .andThen(Commands.waitSeconds(2))
+    //       .andThen(DriveCommands.joystickDrive(drive, () -> 0, () -> 0, () -> 0));
+    // } else { // If not, go forwards (forwards on blue side)
+    //   return DriveCommands.joystickDrive(drive, () -> 0.6, () -> 0, () -> 0)
+    //       .andThen(Commands.waitSeconds(2))
+    //       .andThen(DriveCommands.joystickDrive(drive, () -> 0, () -> 0, () -> 0));
+    // }
+    // return DriveCommands.joystickDrive(drive, () -> 0.6, () -> 0, () -> 0)
+    //     .andThen(Commands.waitSeconds(2))
+    //     .andThen(DriveCommands.joystickDrive(drive, () -> 0, () -> 0, () -> 0));
   }
 
   // registers pathplanner's named commands
@@ -469,21 +497,36 @@ public class RobotContainer {
     // doing the commands
 
     // stuff to check wether or not it was a sim
-    boolean isReal = false;
+    boolean isReal = true;
     // if (Constants.currentMode == Mode.SIM) isReal = false;
 
     // comm
     addNamedCommand("intakeStage1", ScoringCommands.intakeAuto(1, wrist, elevator), isReal);
 
+    addNamedCommand(
+        "reset",
+        ScoringCommands.prepForIntakeAuto(1, wrist, elevator).withDeadline(new WaitCommand(2)),
+        isReal);
+
     addNamedCommand("intakeStage2", ScoringCommands.intakeAuto(2, wrist, elevator), isReal);
+
+    addNamedCommand(
+        "prepIntakeStage1", ScoringCommands.prepForIntakeAuto(1, wrist, elevator), isReal);
+    addNamedCommand(
+        "prepIntakeStage2", ScoringCommands.prepForIntakeAuto(2, wrist, elevator), isReal);
 
     addNamedCommand("score", ScoringCommands.scoreAuto(wrist, elevator), isReal);
 
+    addNamedCommand("eject", ScoringCommands.eject(wrist), isReal);
+
     addNamedCommand(
         "mechanismBack",
-        new InstantCommand(() -> wrist.setRollerSpeed(0.2))
-            .andThen(new SetElevatorPresetCommand(elevator, 0))
-            .andThen(SetWristTargetAngleCommand.withConsistentEnd(wrist, () -> 0)),
+        new InstantCommand(() -> wrist.setRollerSpeed(Constants.KArm.ROLLER_HOLDING_POWER))
+            .andThen(
+                SetWristTargetAngleCommand.withConsistentEnd(
+                    wrist, () -> Constants.KArm.ELEVATOR_CLEARANCE_ANGLE + 0.2))
+            .andThen(SetElevatorPresetCommand.withEndCondition(elevator, 0))
+            .andThen(new SetWristTargetAngleCommand(wrist, () -> 0)),
         isReal);
 
     // unbounded this for now bc we don't know
@@ -497,7 +540,8 @@ public class RobotContainer {
   public void addNamedCommand(String commandName, Command command, boolean isReal) {
 
     if (isReal) {
-      NamedCommands.registerCommand(commandName, command);
+      NamedCommands.registerCommand(
+          commandName, command.andThen(new TellCommand("just ran " + commandName)));
       //   new EventTrigger(commandName).onTrue(command);
     } else {
       // registers the named commands to print something out instead of actually running anything
@@ -544,6 +588,14 @@ public class RobotContainer {
 
   public Wrist getWrist() {
     return wrist;
+  }
+
+  public Elevator getElevator() {
+    return elevator;
+  }
+
+  public Drive getDrive() {
+    return drive;
   }
 
   public MechanismSimulator getSim() {

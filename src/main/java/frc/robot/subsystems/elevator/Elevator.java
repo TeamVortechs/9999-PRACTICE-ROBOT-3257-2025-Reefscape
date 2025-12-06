@@ -92,8 +92,8 @@ public class Elevator extends SubsystemBase {
 
     if (manualOverride) {
 
-      if (getCurrentHeight() < Constants.Elevator.MIN_HEIGHT - PElevator.tolerance.getValue()
-          || getCurrentHeight() > Constants.Elevator.MAX_HEIGHT) {
+      if (getCurrentHeight() < Constants.KElevator.MIN_HEIGHT - PElevator.tolerance.getValue()
+          || getCurrentHeight() > Constants.KElevator.MAX_HEIGHT) {
         System.out.println("ELEVATOR OUT OF BOUDNS");
         setManualSpeed(0);
       }
@@ -103,10 +103,12 @@ public class Elevator extends SubsystemBase {
     isOnTarget = isOnTarget();
 
     if (Math.abs(currentHeight - targetHeight) < PElevator.tolerance.getValue()) {
-
+      if (currentHeight < PElevator.tolerance.getValue() + 0.1) {
+        moduleIO.setVoltage(0);
+      }
     } else {
       // Clamp target height to prevent exceeding limits
-      targetHeight = Math.max(0.0, Math.min(targetHeight, Constants.Elevator.MAX_HEIGHT));
+      targetHeight = Math.max(0.0, Math.min(targetHeight, Constants.KElevator.MAX_HEIGHT));
 
       moduleIO.PIDVoltage(targetHeight);
     }
@@ -122,7 +124,7 @@ public class Elevator extends SubsystemBase {
       return;
     }
 
-    targetHeight = Math.max(0.0, Math.min(height, Constants.Elevator.MAX_HEIGHT));
+    targetHeight = Math.max(0.0, Math.min(height, Constants.KElevator.MAX_HEIGHT));
     // pid.setGoal(targetHeight);
   }
 
@@ -176,11 +178,16 @@ public class Elevator extends SubsystemBase {
 
   // returns wether or not the elevaotr is on target
   public boolean isOnTarget() {
-    return (Math.abs(currentHeight - targetHeight) < 0.5);
+    return (Math.abs(currentHeight - targetHeight) < PElevator.tolerance.getValue());
   }
 
   /** resets encoders to read 0 and resets PID (setting it to begin at current height) */
   public void resetEncoders() {
     moduleIO.resetEncoders();
+    SmartDashboard.putBoolean("Reset?", true);
+  }
+
+  public double getCurrent() {
+    return moduleIO.getCurrent();
   }
 }

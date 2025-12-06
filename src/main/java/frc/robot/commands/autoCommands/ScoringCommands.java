@@ -2,10 +2,10 @@ package frc.robot.commands.autoCommands;
 
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.InstantCommand;
+import edu.wpi.first.wpilibj2.command.RunCommand;
 import edu.wpi.first.wpilibj2.command.WaitCommand;
 import edu.wpi.first.wpilibj2.command.WaitUntilCommand;
 import frc.robot.Constants;
-import frc.robot.Constants.Arm;
 import frc.robot.commands.elevator.SetElevatorPresetCommand;
 import frc.robot.commands.wrist.SetWristTargetAngleCommand;
 import frc.robot.subsystems.elevator.Elevator;
@@ -14,10 +14,12 @@ import frc.robot.subsystems.wrist.Wrist;
 public class ScoringCommands {
 
   public static Command coralScoreAuto(Wrist wrist) {
-    return SetWristTargetAngleCommand.withConsistentEnd(
-            wrist, () -> Constants.Arm.WRIST_CORAL_SCORE)
+    return new InstantCommand(() -> wrist.setRollerSpeed(0))
+        .andThen(
+            SetWristTargetAngleCommand.withConsistentEnd(
+                wrist, () -> Constants.KArm.WRIST_CORAL_SCORE))
         .andThen(new InstantCommand(() -> wrist.setRollerSpeed(-0.2)))
-        .withDeadline(new WaitCommand(1))
+        .andThen(new WaitCommand(5))
         .andThen(new InstantCommand(() -> wrist.setHasCoral(false)));
   }
 
@@ -47,49 +49,90 @@ public class ScoringCommands {
   public static Command intakeAuto(int level, Wrist wrist, Elevator elevator) {
     switch (level) { // bit of a misnomer here
       case 1: // low reef algae
-        return new InstantCommand(() -> wrist.setHasCoral(false))
+        // return new InstantCommand(() -> wrist.setHasCoral(false))
+        //     .andThen(new RunCommand(() -> wrist.setRollerSpeed(0.6)))
+        //     .withDeadline(
+        //         SetWristTargetAngleCommand.withConsistentEnd(
+        //                 wrist, () -> Constants.Arm.REEF_INTAKE_ANGLE)
+        //             .andThen(
+        //                 SetElevatorPresetCommand.withEndCondition(
+        //                     elevator, Constants.Elevator.INTAKE_LEVEL_1))
+        //             .andThen(new WaitCommand(0.1)));
+        return new InstantCommand(() -> wrist.setRollerSpeed(0.4), wrist)
+            .andThen(new WaitCommand(0.2))
             .andThen(
-                SetWristTargetAngleCommand.withConsistentEnd(
-                    wrist, () -> Arm.ELEVATOR_CLEARANCE_ANGLE))
-            .andThen(new InstantCommand(() -> wrist.setRollerSpeed(0.2)))
-            .andThen(new SetElevatorPresetCommand(elevator, Constants.Elevator.INTAKE_LEVEL_1))
-            .andThen(
-                SetWristTargetAngleCommand.withConsistentEnd(
-                    wrist, () -> Constants.Arm.REEF_INTAKE_ANGLE))
-            .andThen(new WaitCommand(1));
+                new InstantCommand(
+                    () -> wrist.setRollerSpeed(Constants.KArm.ROLLER_HOLDING_POWER)));
 
       case 2: // high reef algae
         return new InstantCommand(() -> wrist.setHasCoral(false))
-            .andThen(
+            .andThen(new RunCommand(() -> wrist.setRollerSpeed(0.6)))
+            .withDeadline(
                 SetWristTargetAngleCommand.withConsistentEnd(
-                    wrist, () -> Arm.ELEVATOR_CLEARANCE_ANGLE))
-            .andThen(new InstantCommand(() -> wrist.setRollerSpeed(0.2)))
-            .andThen(new SetElevatorPresetCommand(elevator, Constants.Elevator.INTAKE_LEVEL_2))
-            .andThen(
-                SetWristTargetAngleCommand.withConsistentEnd(
-                    wrist, () -> Constants.Arm.REEF_INTAKE_ANGLE))
-            .andThen(new WaitCommand(1));
+                        wrist, () -> Constants.KArm.REEF_INTAKE_ANGLE)
+                    .andThen(
+                        SetElevatorPresetCommand.withEndCondition(
+                            elevator, Constants.KElevator.INTAKE_LEVEL_1))
+                    .andThen(new WaitCommand(0.1)));
 
       default:
         return new InstantCommand();
     }
   }
 
+  public static Command prepForIntakeAuto(int level, Wrist wrist, Elevator elevator) {
+    switch (level) { // bit of a misnomer here
+      case 1: // low reef algae
+        return new InstantCommand(() -> wrist.setHasCoral(false))
+            .andThen(
+                SetWristTargetAngleCommand.withConsistentEnd(
+                    wrist, () -> Constants.KArm.REEF_INTAKE_ANGLE))
+            .andThen(
+                SetElevatorPresetCommand.withEndCondition(
+                    elevator, Constants.KElevator.INTAKE_LEVEL_1))
+            .withDeadline(new WaitCommand(3));
+
+      case 2: // high reef algae
+        return new InstantCommand(() -> wrist.setHasCoral(false))
+            .andThen(
+                SetWristTargetAngleCommand.withConsistentEnd(
+                    wrist, () -> Constants.KArm.REEF_INTAKE_ANGLE))
+            .andThen(
+                SetElevatorPresetCommand.withEndCondition(
+                    elevator, Constants.KElevator.INTAKE_LEVEL_2));
+
+      default:
+        return new InstantCommand();
+    }
+  }
+
+  public static Command eject(Wrist wrist) {
+    return new InstantCommand();
+    // return new InstantCommand(() -> wrist.setRollerSpeed(-1), wrist).andThen(new WaitCommand(1));
+  }
+
   public static Command scoreAuto(Wrist wrist, Elevator elevator) {
-    return new InstantCommand(() -> wrist.setRollerSpeed(0.2), wrist)
-        .andThen(new SetWristTargetAngleCommand(wrist, () -> Constants.Arm.SCORING_ANGLE))
+    return new InstantCommand(
+            () -> wrist.setRollerSpeed(Constants.KArm.ROLLER_HOLDING_POWER), wrist)
+        .andThen(
+            new SetWristTargetAngleCommand(wrist, () -> Constants.KArm.ELEVATOR_CLEARANCE_ANGLE))
         .andThen(new WaitUntilCommand(() -> wrist.isClearFromElevator()))
-        .andThen(new SetElevatorPresetCommand(elevator, Constants.Elevator.BARGE_LEVEL))
-        .andThen(new InstantCommand(() -> wrist.setRollerSpeed(-1)).andThen(new WaitCommand(1)));
+        .andThen(
+            SetElevatorPresetCommand.withEndCondition(elevator, Constants.KElevator.BARGE_LEVEL))
+        .andThen(SetWristTargetAngleCommand.withConsistentEnd(wrist, () -> 0))
+        .andThen(
+            new InstantCommand(() -> wrist.setRollerSpeedUncapped(-1), wrist)
+                .withDeadline(new WaitCommand(1)));
   }
 
   public static Command prepForScoring(int level, Wrist wrist, Elevator elevator) {
     switch (level) { // bit of a misnomer here
       case 1: // low reef algae
-        return new InstantCommand(() -> wrist.setRollerSpeed(0.2), wrist)
-            .andThen(new SetWristTargetAngleCommand(wrist, () -> Constants.Arm.REEF_INTAKE_ANGLE))
+        return new InstantCommand(
+                () -> wrist.setRollerSpeed(Constants.KArm.ROLLER_HOLDING_POWER), wrist)
+            .andThen(new SetWristTargetAngleCommand(wrist, () -> Constants.KArm.REEF_INTAKE_ANGLE))
             .andThen(new WaitUntilCommand(() -> wrist.isClearFromElevator()))
-            .andThen(new SetElevatorPresetCommand(elevator, Constants.Elevator.INTAKE_LEVEL_1));
+            .andThen(new SetElevatorPresetCommand(elevator, Constants.KElevator.INTAKE_LEVEL_1));
         // .andThen(
         //     new SetElevatorPresetCommand(elevator, wrist, Constants.Elevator.STAGE_2_LEVEL)
         //         .alongWith(
@@ -97,11 +140,13 @@ public class ScoringCommands {
         //                 wrist, () -> WristAngle.STAGE2_ANGLE.getAngle())));
 
       case 2: // high reef algae
-        return new InstantCommand(() -> wrist.setRollerSpeed(0.2), wrist)
-            .andThen(new SetWristTargetAngleCommand(wrist, () -> Constants.Arm.REEF_INTAKE_ANGLE))
+        return new InstantCommand(
+                () -> wrist.setRollerSpeed(Constants.KArm.ROLLER_HOLDING_POWER), wrist)
+            .andThen(new SetWristTargetAngleCommand(wrist, () -> Constants.KArm.REEF_INTAKE_ANGLE))
             .andThen(new WaitUntilCommand(() -> wrist.isClearFromElevator()))
-            .andThen(new SetElevatorPresetCommand(elevator, Constants.Elevator.INTAKE_LEVEL_2));
-        // return new InstantCommand(() -> wrist.setRollerSpeed(0.2), wrist)
+            .andThen(new SetElevatorPresetCommand(elevator, Constants.KElevator.INTAKE_LEVEL_2));
+        // return new InstantCommand(() -> wrist.setRollerSpeed(Constants.Arm.ROLLER_HOLDING_POWER),
+        // wrist)
         //     .andThen(
         //         new SetElevatorPresetCommand(elevator, wrist, Constants.Elevator.STAGE_3_LEVEL)
         //             .alongWith(
@@ -109,10 +154,15 @@ public class ScoringCommands {
         //                     wrist, () -> WristAngle.STAGE2_ANGLE.getAngle())));
 
       case 3: // scoring position
-        return new InstantCommand(() -> wrist.setRollerSpeed(0.2), wrist)
-            .andThen(new SetWristTargetAngleCommand(wrist, () -> Constants.Arm.SCORING_ANGLE))
+        return new InstantCommand(
+                () -> wrist.setRollerSpeed(Constants.KArm.ROLLER_HOLDING_POWER), wrist)
+            .andThen(new SetWristTargetAngleCommand(wrist, () -> Constants.KArm.SCORING_ANGLE))
             .andThen(new WaitUntilCommand(() -> wrist.isClearFromElevator()))
-            .andThen(new SetElevatorPresetCommand(elevator, Constants.Elevator.BARGE_LEVEL));
+            .andThen(new SetElevatorPresetCommand(elevator, Constants.KElevator.BARGE_LEVEL))
+            .andThen(
+                new WaitUntilCommand(
+                    () -> elevator.getCurrentHeight() > Constants.KElevator.INTAKE_LEVEL_2))
+            .andThen(new SetWristTargetAngleCommand(wrist, () -> 0));
         // return new InstantCommand(() -> wrist.setRollerSpeed(0.2), wrist)
         //     .andThen(
         //         new SetElevatorPresetCommand(
@@ -122,12 +172,12 @@ public class ScoringCommands {
         //             .alongWith(
         //                 new SetWristTargetAngleCommand(
         //                     wrist, () -> Constants.Arm.WRIST_STAGE_4_ANGLE)));
-
-      case 4:
-        return new InstantCommand(() -> wrist.setRollerSpeed(0.2), wrist)
-            .andThen(new SetWristTargetAngleCommand(wrist, () -> Constants.Arm.SCORING_ANGLE))
+      case 4: // elevator ready state
+        return new InstantCommand(
+                () -> wrist.setRollerSpeed(Constants.KArm.ROLLER_HOLDING_POWER), wrist)
+            .andThen(new SetWristTargetAngleCommand(wrist, () -> Constants.KArm.SCORING_ANGLE))
             .andThen(new WaitUntilCommand(() -> wrist.isClearFromElevator()))
-            .andThen(new SetElevatorPresetCommand(elevator, Constants.Elevator.MIN_HEIGHT));
+            .andThen(new SetElevatorPresetCommand(elevator, Constants.KElevator.MIN_HEIGHT));
         // return new InstantCommand(() -> wrist.setRollerSpeed(0.2), wrist)
         //     .andThen(
         //         new SetElevatorPresetCommand(elevator, wrist, Constants.Elevator.MIN_HEIGHT)
@@ -135,7 +185,66 @@ public class ScoringCommands {
         //                 new SetWristTargetAngleCommand(
         //                     wrist, () -> WristAngle.ALGAE_GROUND_INTAKE.getAngle())));
 
-      default:
+      case 5: // processor position
+        return new InstantCommand(
+                () -> wrist.setRollerSpeed(Constants.KArm.ROLLER_HOLDING_POWER),
+                wrist) // keep wrist auto intaking
+            .andThen(
+                new SetWristTargetAngleCommand(wrist, () -> Constants.KArm.SCORING_ANGLE)
+                    .unless(
+                        () ->
+                            elevator.getCurrentHeight() <= Constants.KElevator.INTAKE_LEVEL_2
+                                && wrist.getAngleRotations()
+                                    >= Constants.KArm
+                                        .SCORING_ANGLE)) // if not below low algae position, set
+            // wrist
+            // only to clear position
+            .andThen(
+                new WaitUntilCommand(() -> wrist.isClearFromElevator())) // wait until it's clear
+            .andThen(
+                new SetElevatorPresetCommand(
+                        elevator, Constants.KElevator.INTAKE_LEVEL_1) // bring elevator down
+                    .andThen(
+                        new WaitUntilCommand(
+                            () ->
+                                elevator.getCurrentHeight()
+                                    <= Constants.KElevator
+                                        .INTAKE_LEVEL_2))) // wait until the elevator's below intake
+            // level 1 position
+            .andThen(
+                new SetWristTargetAngleCommand(
+                    wrist, () -> Constants.KArm.PROCESSOR_ANGLE)); // bring the arm out
+
+      case 6: // ground intake position
+        return new InstantCommand(
+                () -> wrist.setRollerSpeed(Constants.KArm.ROLLER_INTAKE_POWER),
+                wrist) // keep wrist auto intaking
+            .andThen(
+                new SetWristTargetAngleCommand(wrist, () -> Constants.KArm.SCORING_ANGLE)
+                    .unless(
+                        () ->
+                            elevator.getCurrentHeight() <= Constants.KElevator.INTAKE_LEVEL_2
+                                && wrist.getAngleRotations()
+                                    >= Constants.KArm
+                                        .SCORING_ANGLE)) // if not below low algae position, set
+            // wrist
+            // only to clear position
+            .andThen(
+                new WaitUntilCommand(() -> wrist.isClearFromElevator())) // wait until it's clear
+            .andThen(
+                new SetElevatorPresetCommand(
+                        elevator, Constants.KElevator.MIN_HEIGHT) // bring elevator down
+                    .andThen(
+                        new WaitUntilCommand(
+                            () ->
+                                elevator.getCurrentHeight()
+                                    <= Constants.KElevator
+                                        .INTAKE_LEVEL_1))) // wait until the elevator's below intake
+            // level 1 position
+            .andThen(
+                new SetWristTargetAngleCommand(
+                    wrist, () -> Constants.KArm.GROUND_INTAKE_ANGLE)); // bring the arm out
+      default: // oh dear
         return null;
     }
   }

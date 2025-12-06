@@ -1,8 +1,10 @@
 package frc.robot.subsystems.wrist;
 
+import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.robot.Constants;
+import frc.robot.KDoublePreferences;
 import frc.robot.KDoublePreferences.PWrist;
 import org.littletonrobotics.junction.AutoLogOutput;
 import org.littletonrobotics.junction.Logger;
@@ -18,6 +20,8 @@ public class Wrist extends SubsystemBase {
   @AutoLogOutput private double targetAngle = 0;
 
   @AutoLogOutput private double pidOutput;
+
+  @AutoLogOutput private boolean isClearFromElevator;
 
   private final double targetBuffer = PWrist.tolerance.getValue();
 
@@ -46,15 +50,21 @@ public class Wrist extends SubsystemBase {
     Logger.processInputs("Wrist", inputsAutoLogged);
 
     isOnTarget = isOnTarget();
+    isClearFromElevator = isClearFromElevator();
 
     CurrentAngle = wristIO.getAngleRotations();
 
     wristIO.PIDVoltage(targetAngle);
+
+    // if canrange detects ball, switch to holding power instead
+    if (wristIO.isDetected() && !DriverStation.isAutonomous()) {
+      wristIO.setRollerSpeed(Constants.KArm.ROLLER_HOLDING_POWER);
+    }
   }
 
   // returns wether or not the wrist is on target
   public boolean isOnTarget() {
-    return Math.abs(targetAngle - CurrentAngle) < 0.5;
+    return Math.abs(targetAngle - CurrentAngle) < KDoublePreferences.PWrist.tolerance.getValue();
   }
   // Math.abs(targetAngle - CurrentAngle) > 0.1 ||
 
@@ -70,7 +80,8 @@ public class Wrist extends SubsystemBase {
 
   // returns wether or not the arm is clear from the elevator
   public boolean isClearFromElevator() {
-    return wristIO.getAngleRotations() > Constants.Arm.ELEVATOR_CLEARANCE_ANGLE - 0.1;
+    return wristIO.getAngleRotations()
+        >= Constants.KArm.ELEVATOR_CLEARANCE_ANGLE - PWrist.tolerance.getValue();
   }
 
   // turns manual override and sets the manual speeed
@@ -97,6 +108,15 @@ public class Wrist extends SubsystemBase {
 
   // sets the roller speed
   public void setRollerSpeed(double speed) {
+    if (wristIO.isDetected() && (speed > Constants.KArm.ROLLER_HOLDING_POWER)) {
+      // if there's a ball in there and you're trying to intake, set to holding power instead
+      wristIO.setRollerSpeed(Constants.KArm.ROLLER_HOLDING_POWER);
+    } else {
+      wristIO.setRollerSpeed(speed);
+    }
+  }
+
+  public void setRollerSpeedUncapped(double speed) {
     wristIO.setRollerSpeed(speed);
   }
 
@@ -108,6 +128,10 @@ public class Wrist extends SubsystemBase {
   // gets the distance of the can Range
   public double getCanDistance() {
     return wristIO.getDistance();
+  }
+
+  public boolean getIsDetected() {
+    return wristIO.isDetected();
   }
 
   // resets the encoder of the wrist
@@ -130,10 +154,10 @@ public class Wrist extends SubsystemBase {
 
   // enum for each level that the wrist could be
   public enum WristAngle {
-    STAGE2_ANGLE(Constants.Arm.REEF_INTAKE_ANGLE),
+    STAGE2_ANGLE(Constants.KArm.REEF_INTAKE_ANGLE),
     INTAKE_ANGLE(0),
-    ALGAE_GROUND_INTAKE(Constants.Arm.GROUND_INTAKE_ANGLE),
-    CORAL_SCORE(Constants.Arm.WRIST_CORAL_SCORE);
+    ALGAE_GROUND_INTAKE(Constants.KArm.GROUND_INTAKE_ANGLE),
+    CORAL_SCORE(Constants.KArm.WRIST_CORAL_SCORE);
 
     // STAGE2_ANGLE(Stage2angle),
 
